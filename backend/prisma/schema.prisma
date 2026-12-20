@@ -1,0 +1,336 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  passwordHash        String               @map("password_hash")
+  fullName            String               @map("full_name")
+  phone               String?
+  role                UserRole             @default(EMPLOYEE)
+  isActive            Boolean              @default(true) @map("is_active")
+  lastLoginAt         DateTime?            @map("last_login_at")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+  callLogs            CallLog[]            @relation("CallLogEmployee")
+  uploadedRecordings  CallRecording[]      @relation("CallRecordingUploadedBy")
+  createdCustomers    Customer[]           @relation("CustomerCreatedBy")
+  followUps           FollowUp[]           @relation("FollowUpEmployee")
+  leadHistoryChanges  LeadHistory[]        @relation("LeadHistoryChangedBy")
+  leadsAssignedByMe   Lead[]               @relation("LeadAssignedBy")
+  assignedLeads       Lead[]               @relation("LeadAssignedTo")
+  createdLeads        Lead[]               @relation("LeadCreatedBy")
+  notifications       Notification[]       @relation("NotificationRecipient")
+  passwordResetTokens PasswordResetToken[]
+  refreshSessions     RefreshSession[]
+  createdReviews      Review[]             @relation("ReviewCreatedBy")
+  receivedReviews     Review[]             @relation("ReviewEmployee")
+  tasksAssignedByMe   Task[]               @relation("TaskAssignedBy")
+  assignedTasks       Task[]               @relation("TaskAssignedTo")
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model RefreshSession {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  familyId     String    @map("family_id")
+  tokenHash    String    @unique @map("token_hash")
+  deviceName   String?   @map("device_name")
+  userAgent    String?   @map("user_agent")
+  ipAddress    String?   @map("ip_address")
+  expiresAt    DateTime  @map("expires_at")
+  revokedAt    DateTime? @map("revoked_at")
+  replacedById String?   @map("replaced_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model Customer {
+  id             String     @id @default(uuid())
+  fullName       String     @map("full_name")
+  companyName    String?    @map("company_name")
+  email          String?
+  phone          String
+  alternatePhone String?    @map("alternate_phone")
+  address        String?
+  city           String?
+  notes          String?
+  createdById    String?    @map("created_by_id")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  callLogs       CallLog[]
+  createdBy      User?      @relation("CustomerCreatedBy", fields: [createdById], references: [id])
+  followUps      FollowUp[]
+  leads          Lead[]
+  reviews        Review[]
+  tasks          Task[]
+
+  @@index([phone])
+  @@index([email])
+  @@index([fullName])
+  @@map("customers")
+}
+
+model Lead {
+  id              String        @id @default(uuid())
+  customerId      String?       @map("customer_id")
+  fullName        String        @map("full_name")
+  companyName     String?       @map("company_name")
+  email           String?
+  phone           String
+  source          String?
+  notes           String?
+  status          LeadStatus    @default(PENDING)
+  priority        LeadPriority  @default(MEDIUM)
+  assignedToId    String?       @map("assigned_to_id")
+  assignedById    String?       @map("assigned_by_id")
+  createdById     String?       @map("created_by_id")
+  assignedAt      DateTime?     @map("assigned_at")
+  lastContactedAt DateTime?     @map("last_contacted_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  callLogs        CallLog[]
+  followUps       FollowUp[]
+  history         LeadHistory[]
+  assignedBy      User?         @relation("LeadAssignedBy", fields: [assignedById], references: [id])
+  assignedTo      User?         @relation("LeadAssignedTo", fields: [assignedToId], references: [id])
+  createdBy       User?         @relation("LeadCreatedBy", fields: [createdById], references: [id])
+  customer        Customer?     @relation(fields: [customerId], references: [id])
+  reviews         Review[]
+  tasks           Task[]
+
+  @@index([assignedToId, status])
+  @@index([status, priority])
+  @@index([customerId])
+  @@index([phone])
+  @@index([createdAt])
+  @@map("leads")
+}
+
+model LeadHistory {
+  id                 String      @id @default(uuid())
+  leadId             String      @map("lead_id")
+  changedById        String?     @map("changed_by_id")
+  action             String
+  previousStatus     LeadStatus? @map("previous_status")
+  newStatus          LeadStatus? @map("new_status")
+  previousAssigneeId String?     @map("previous_assignee_id")
+  newAssigneeId      String?     @map("new_assignee_id")
+  note               String?
+  createdAt          DateTime    @default(now()) @map("created_at")
+  changedBy          User?       @relation("LeadHistoryChangedBy", fields: [changedById], references: [id])
+  lead               Lead        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+  @@map("lead_history")
+}
+
+model CallLog {
+  id              String         @id @default(uuid())
+  employeeId      String         @map("employee_id")
+  leadId          String?        @map("lead_id")
+  customerId      String?        @map("customer_id")
+  phoneNumber     String         @map("phone_number")
+  outcome         CallOutcome
+  durationSeconds Int            @default(0) @map("duration_seconds")
+  notes           String?
+  calledAt        DateTime       @default(now()) @map("called_at")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+  customer        Customer?      @relation(fields: [customerId], references: [id])
+  employee        User           @relation("CallLogEmployee", fields: [employeeId], references: [id])
+  lead            Lead?          @relation(fields: [leadId], references: [id])
+  recording       CallRecording?
+  followUps       FollowUp[]
+  reviews         Review[]
+
+  @@index([employeeId, calledAt])
+  @@index([leadId, calledAt])
+  @@index([customerId, calledAt])
+  @@index([outcome])
+  @@map("call_logs")
+}
+
+model CallRecording {
+  id              String   @id @default(uuid())
+  callLogId       String   @unique @map("call_log_id")
+  uploadedById    String   @map("uploaded_by_id")
+  fileName        String   @map("file_name")
+  originalName    String   @map("original_name")
+  mimeType        String   @map("mime_type")
+  sizeBytes       Int      @map("size_bytes")
+  storagePath     String   @map("storage_path")
+  durationSeconds Int?     @map("duration_seconds")
+  createdAt       DateTime @default(now()) @map("created_at")
+  callLog         CallLog  @relation(fields: [callLogId], references: [id], onDelete: Cascade)
+  uploadedBy      User     @relation("CallRecordingUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([uploadedById, createdAt])
+  @@map("call_recordings")
+}
+
+model FollowUp {
+  id          String         @id @default(uuid())
+  leadId      String         @map("lead_id")
+  customerId  String?        @map("customer_id")
+  employeeId  String         @map("employee_id")
+  callLogId   String?        @map("call_log_id")
+  scheduledAt DateTime       @map("scheduled_at")
+  status      FollowUpStatus @default(PENDING)
+  notes       String?
+  completedAt DateTime?      @map("completed_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  callLog     CallLog?       @relation(fields: [callLogId], references: [id])
+  customer    Customer?      @relation(fields: [customerId], references: [id])
+  employee    User           @relation("FollowUpEmployee", fields: [employeeId], references: [id], onDelete: Cascade)
+  lead        Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId, status, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([leadId])
+  @@map("follow_ups")
+}
+
+model Task {
+  id           String       @id @default(uuid())
+  title        String
+  description  String?
+  status       TaskStatus   @default(PENDING)
+  priority     LeadPriority @default(MEDIUM)
+  dueDate      DateTime?    @map("due_date")
+  completedAt  DateTime?    @map("completed_at")
+  assignedToId String       @map("assigned_to_id")
+  assignedById String?      @map("assigned_by_id")
+  leadId       String?      @map("lead_id")
+  customerId   String?      @map("customer_id")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
+  assignedBy   User?        @relation("TaskAssignedBy", fields: [assignedById], references: [id])
+  assignedTo   User         @relation("TaskAssignedTo", fields: [assignedToId], references: [id], onDelete: Cascade)
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  lead         Lead?        @relation(fields: [leadId], references: [id])
+
+  @@index([assignedToId, status, dueDate])
+  @@index([status, dueDate])
+  @@index([leadId])
+  @@map("tasks")
+}
+
+model Review {
+  id          String    @id @default(uuid())
+  employeeId  String    @map("employee_id")
+  createdById String    @map("created_by_id")
+  leadId      String?   @map("lead_id")
+  callLogId   String?   @map("call_log_id")
+  customerId  String?   @map("customer_id")
+  rating      Int
+  comment     String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  callLog     CallLog?  @relation(fields: [callLogId], references: [id])
+  createdBy   User      @relation("ReviewCreatedBy", fields: [createdById], references: [id])
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  employee    User      @relation("ReviewEmployee", fields: [employeeId], references: [id], onDelete: Cascade)
+  lead        Lead?     @relation(fields: [leadId], references: [id])
+
+  @@index([employeeId, createdAt])
+  @@index([rating])
+  @@map("reviews")
+}
+
+model Notification {
+  id          String           @id @default(uuid())
+  recipientId String           @map("recipient_id")
+  type        NotificationType
+  title       String
+  message     String
+  entityType  String?          @map("entity_type")
+  entityId    String?          @map("entity_id")
+  isRead      Boolean          @default(false) @map("is_read")
+  readAt      DateTime?        @map("read_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  recipient   User             @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, isRead, createdAt])
+  @@map("notifications")
+}
+
+enum UserRole {
+  ADMIN
+  EMPLOYEE
+}
+
+enum LeadStatus {
+  PENDING
+  CALLED
+  FOLLOW_UP
+  COMPLETED
+  OVERDUE
+  NOT_INTERESTED
+}
+
+enum LeadPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum CallOutcome {
+  CONNECTED
+  NO_ANSWER
+  BUSY
+  INTERESTED
+  NOT_INTERESTED
+  CALLBACK_REQUESTED
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+  MISSED
+  CANCELLED
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum NotificationType {
+  LEAD_ASSIGNED
+  FOLLOW_UP_DUE
+  TASK_ASSIGNED
+  REVIEW_ADDED
+  SYSTEM
+}

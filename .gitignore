@@ -1,0 +1,23 @@
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Node / Backend
+backend/node_modules/
+backend/dist/
+backend/uploads/
+backend/*.log
+
+# Flutter / Dart
+employee_app/.dart_tool/
+employee_app/.flutter-plugins-dependencies
+employee_app/build/
+employee_app/.pub-cache/
+employee_app/.pub/
