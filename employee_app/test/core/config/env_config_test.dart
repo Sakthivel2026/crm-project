@@ -4,16 +4,17 @@ import 'package:employee_app/core/config/env_config.dart';
 
 void main() {
   group('EnvConfig resolution', () {
-    test('defaults to Android emulator 10.0.2.2:4000', () {
+    test('defaults to the production API and Socket.IO URLs', () {
       final config = EnvConfig.resolve();
-      expect(config.environment, AppEnvironment.development);
-      expect(config.apiBaseUrl, 'http://10.0.2.2:4000/api/v1');
-      expect(config.socketUrl, 'http://10.0.2.2:4000');
-      expect(config.enableNetworkLogs, isTrue);
+      expect(config.environment, AppEnvironment.production);
+      expect(config.apiBaseUrl, 'https://crm-project-8256.onrender.com/api/v1');
+      expect(config.socketUrl, 'https://crm-project-8256.onrender.com');
+      expect(config.enableNetworkLogs, isFalse);
     });
 
     test('supports physical device LAN IP via API_HOST and API_PORT', () {
       final config = EnvConfig.resolve(
+        appEnv: 'development',
         apiHost: '192.168.1.42',
         apiPort: '4000',
       );

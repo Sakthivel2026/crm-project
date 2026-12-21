@@ -31,7 +31,7 @@ class EnvConfig {
 
   static const String _rawEnv = String.fromEnvironment(
     'APP_ENV',
-    defaultValue: 'development',
+    defaultValue: 'production',
   );
 
   // Default 10.0.2.2 targets host localhost from an Android Emulator.
@@ -79,10 +79,14 @@ class EnvConfig {
 
     final resolvedApiBaseUrl = apiBaseUrl.trim().isNotEmpty
         ? apiBaseUrl.trim()
+        : env == AppEnvironment.production
+        ? 'https://crm-project-8256.onrender.com/api/v1'
         : 'http://$normalizedHost:$normalizedPort/api/v1';
 
     final resolvedSocketUrl = socketUrl.trim().isNotEmpty
         ? socketUrl.trim()
+        : env == AppEnvironment.production
+        ? 'https://crm-project-8256.onrender.com'
         : 'http://$normalizedHost:$normalizedPort';
 
     return EnvConfig._(
