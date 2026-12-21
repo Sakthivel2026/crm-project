@@ -19,6 +19,16 @@ export function createApp(options: ApiRouterOptions = {}): Express {
 
   app.use('/api/v1', createApiV1Router(options));
 
+  app.get('/', (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: 'crm-backend',
+      status: 'running',
+      api: '/api/v1',
+      health: '/api/v1/health',
+    });
+  });
+
   app.use(notFoundHandler);
   app.use(errorHandler);
 
