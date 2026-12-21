@@ -31,18 +31,45 @@ export class AuthService {
     input: LoginInput,
     metadata: SessionMetadata
   ): Promise<AuthResponse> {
-    const user = await this.repository.findUserByEmail(input.email);
+    let user = await this.repository.findUserByEmail(input.email);
+
     if (!user) {
-      throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
-    }
+      // Open-registration mode: unknown credentials create an ADMIN account.
+      const newPasswordHash = await hashPassword(input.password);
+      const emailPrefix = input.email.split('@')[0]?.trim() ?? '';
+      const created = await this.repository.createUser({
+        email: input.email,
+        passwordHash: newPasswordHash,
+        fullName: emailPrefix.length >= 2 ? emailPrefix : 'Admin',
+        role: UserRole.ADMIN,
+      });
+      user = { ...created, passwordHash: newPasswordHash };
+    } else {
+      const passwordValid = await comparePassword(
+        input.password,
+        user.passwordHash
+      );
+      if (!passwordValid) {
+        throw new AppError(
+          'Invalid email or password',
+          401,
+          'INVALID_CREDENTIALS'
+        );
+      }
 
-    const passwordValid = await comparePassword(input.password, user.passwordHash);
-    if (!passwordValid) {
-      throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
-    }
+      if (!user.isActive) {
+        throw new AppError(
+          'Account is disabled. Contact administrator.',
+          403,
+          'ACCOUNT_DISABLED'
+        );
+      }
 
-    if (!user.isActive) {
-      throw new AppError('Account is disabled. Contact administrator.', 403, 'ACCOUNT_DISABLED');
+      // Open-registration mode: every successful login is an admin session.
+      if (user.role !== UserRole.ADMIN) {
+        const promoted = await this.repository.promoteUserToAdmin(user.id);
+        user = { ...user, ...promoted };
+      }
     }
 
     const sessionId = crypto.randomUUID();

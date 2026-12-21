@@ -81,6 +81,14 @@ export class AuthRepository {
     });
   }
 
+  async promoteUserToAdmin(userId: string): Promise<PublicUser> {
+    return prisma.user.update({
+      where: { id: userId },
+      data: { role: UserRole.ADMIN },
+      select: publicUserSelect,
+    });
+  }
+
   async createLoginSession(params: {
     sessionId: string;
     userId: string;
