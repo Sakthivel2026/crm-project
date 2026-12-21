@@ -61,7 +61,13 @@ abstract final class DioExceptionMapper {
       }
     }
 
-    final resolvedMessage = message ?? 'Request failed ($statusCode).';
+    var resolvedMessage = message ?? 'Request failed ($statusCode).';
+    if (message == null &&
+        (statusCode == 502 || statusCode == 503 || statusCode == 504)) {
+      resolvedMessage =
+          'The server is starting up or temporarily unavailable. '
+          'Please try again in a moment.';
+    }
 
     switch (statusCode) {
       case 400:

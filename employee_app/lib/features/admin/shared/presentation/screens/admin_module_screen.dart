@@ -492,6 +492,14 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
                       if (field.key == 'password' && text.length < 8) {
                         return 'Use at least 8 characters.';
                       }
+                      if (field.key == 'password' &&
+                          !RegExp(r'[A-Z]').hasMatch(text)) {
+                        return 'Include an uppercase letter.';
+                      }
+                      if (field.key == 'password' &&
+                          !RegExp(r'[^A-Za-z0-9\s]').hasMatch(text)) {
+                        return 'Include a special character.';
+                      }
                       if (field.key == 'email' &&
                           text.isNotEmpty &&
                           !text.contains('@')) {
