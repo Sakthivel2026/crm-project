@@ -636,14 +636,14 @@ void main() {
         // Sheet closed, snackbar shown, latest call + refreshed lead & history + list card updated
         expect(find.byType(RecordCallSheet), findsNothing);
         expect(
-          find.text('Call outcome (Callback Requested) recorded successfully.'),
+          find.text('Call outcome (Call Back Later) recorded successfully.'),
           findsOneWidget,
         );
         expect(
           find.byKey(const Key('lead-latest-call-details')),
           findsOneWidget,
         );
-        expect(find.text('Callback Requested'), findsWidgets);
+        expect(find.text('Call Back Later'), findsWidgets);
         expect(find.text('Duration: 2m'), findsOneWidget);
         expect(find.text('By Anita Verma'), findsOneWidget);
         expect(find.text('Call Logged'), findsOneWidget);

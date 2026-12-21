@@ -195,7 +195,7 @@ class _RecordCallSheetState extends State<RecordCallSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Record Call Outcome',
+                          'Update Call Result',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             color: AppColors.slate900,
@@ -365,7 +365,7 @@ class _RecordCallSheetState extends State<RecordCallSheet> {
                     flex: 2,
                     child: AppPrimaryButton(
                       key: const Key('record-call-submit-button'),
-                      label: 'Save Call Outcome',
+                      label: 'Save Call Result',
                       icon: Icons.check_rounded,
                       isLoading: _isBusy,
                       onPressed: _isBusy ? null : _handleSubmit,

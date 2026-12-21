@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/app_spacing.dart';
 import '../../../../../core/widgets/widgets.dart';
+import '../../../calls/domain/entities/call_outcome.dart';
 import '../../../follow_ups/domain/entities/follow_up_entity.dart';
 import '../../../follow_ups/domain/entities/follow_up_status.dart';
 import '../../../follow_ups/presentation/widgets/lead_follow_ups_card.dart';
@@ -28,14 +29,33 @@ class EmployeeLeadDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _EmployeeLeadDetailScreenState
-    extends ConsumerState<EmployeeLeadDetailScreen> {
+    extends ConsumerState<EmployeeLeadDetailScreen>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       if (!mounted) return;
       ref.read(leadDetailProvider(widget.leadId).notifier).loadInitial();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) {
+      return;
+    }
+    // The user may have just returned from the native dialer. Refresh the
+    // latest call card quietly; the post-dial prompt is driven by provider
+    // state and remains visible until the outcome is recorded.
+    ref.read(leadDetailProvider(widget.leadId).notifier).loadLatestCall();
   }
 
   @override
@@ -113,12 +133,44 @@ class _EmployeeLeadDetailScreenState
         backgroundColor: AppColors.success,
       ),
     );
+
+    if (created.outcome == CallOutcome.callbackRequested && mounted) {
+      final wantsFollowUp = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Schedule Follow-up?'),
+          content: const Text(
+            'This call was marked as Call Back Later. '
+            'Schedule a follow-up reminder for this lead?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Not Now'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Schedule'),
+            ),
+          ],
+        ),
+      );
+
+      if (wantsFollowUp == true && mounted) {
+        await _handleScheduleFollowUpPressed(
+          notifier,
+          lead,
+          callLogId: created.id,
+        );
+      }
+    }
   }
 
   Future<void> _handleScheduleFollowUpPressed(
     LeadDetailNotifier notifier,
     LeadEntity lead, {
     FollowUpEntity? existingFollowUp,
+    String? callLogId,
   }) async {
     notifier.clearFollowUpMutationError();
     final saved = await showScheduleFollowUpSheet(
@@ -126,6 +178,7 @@ class _EmployeeLeadDetailScreenState
       leadId: widget.leadId,
       leadName: lead.fullName,
       existingFollowUp: existingFollowUp,
+      callLogId: callLogId,
     );
 
     if (!mounted || saved == null) {

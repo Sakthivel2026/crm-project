@@ -4,7 +4,7 @@ enum CallOutcome {
   busy('BUSY', 'Busy'),
   interested('INTERESTED', 'Interested'),
   notInterested('NOT_INTERESTED', 'Not Interested'),
-  callbackRequested('CALLBACK_REQUESTED', 'Callback Requested');
+  callbackRequested('CALLBACK_REQUESTED', 'Call Back Later');
 
   const CallOutcome(this.apiValue, this.label);
 

@@ -506,7 +506,13 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              // Release the dialog's focused field before its route is removed.
+              // This prevents Flutter's InheritedElement teardown assertion on
+              // Android when the keyboard is active.
+              FocusScope.of(context).unfocus();
+              Navigator.pop(context);
+            },
             child: const Text('Cancel'),
           ),
           FilledButton(
@@ -517,6 +523,7 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
                   if (controllers[field.key]!.text.trim().isNotEmpty)
                     field.key: controllers[field.key]!.text.trim(),
               };
+              FocusScope.of(context).unfocus();
               Navigator.pop(context, result);
             },
             child: const Text('Save'),
@@ -739,11 +746,17 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                Navigator.pop(context);
+              },
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, selectedCallId),
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                Navigator.pop(context, selectedCallId);
+              },
               child: const Text('Upload'),
             ),
           ],
