@@ -327,6 +327,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           title: 'Follow-up Monitoring',
         ),
       ),
+      GoRoute(
+        path: RoutePaths.adminNotifications,
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const EmployeeRecordsScreen(
+          module: EmployeeRecordModule.notifications,
+          title: 'Notifications',
+        ),
+      ),
     ],
   );
 });

@@ -31,6 +31,7 @@ abstract final class RoutePaths {
   static const String adminReports = '/admin/reports';
   static const String adminReviews = '/admin/reviews';
   static const String adminFollowUpMonitoring = '/admin/follow-up-monitoring';
+  static const String adminNotifications = '/admin/notifications';
 }
 
 abstract final class RouteNames {

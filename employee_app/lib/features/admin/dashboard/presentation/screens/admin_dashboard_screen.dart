@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../app/router/route_names.dart';
+import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/theme/app_spacing.dart';
 import '../../../../auth/presentation/providers/auth_session_provider.dart';
+import '../widgets/admin_side_drawer.dart';
 
 class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
@@ -39,160 +42,254 @@ class AdminDashboardScreen extends ConsumerWidget {
     final session = ref.watch(authSessionProvider);
     final user = session.user;
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+
+    final managementItems = <_AdminManagementItem>[
+      const _AdminManagementItem(
+        key: Key('admin-mgmt-lead-assignment'),
+        icon: Icons.assignment_ind_rounded,
+        title: 'Lead Assignment',
+        subtitle: 'Assign and manage leads across active employees',
+        route: RoutePaths.adminLeadAssignment,
+        iconBackground: Color(0xFF0F9D58),
+        cardBackground: Color(0xFFDCF5E7),
+        cardBorderColor: Color(0xFFB7E4CA),
+      ),
+      const _AdminManagementItem(
+        key: Key('admin-mgmt-reports'),
+        icon: Icons.analytics_outlined,
+        title: 'Reports & Analytics',
+        subtitle: 'Live totals for employees, leads, calls and reviews',
+        route: RoutePaths.adminReports,
+        iconBackground: Color(0xFFEA580C),
+      ),
+      const _AdminManagementItem(
+        key: Key('admin-mgmt-recordings'),
+        icon: Icons.mic_rounded,
+        title: 'Call Recordings',
+        subtitle: 'Browse recordings attached to calls',
+        route: RoutePaths.adminCallRecordings,
+        iconBackground: Color(0xFFDC2626),
+      ),
+      const _AdminManagementItem(
+        key: Key('admin-mgmt-reviews'),
+        icon: Icons.star_rounded,
+        title: 'Reviews & Feedback',
+        subtitle: 'Review employee ratings and comments',
+        route: RoutePaths.adminReviews,
+        iconBackground: Color(0xFF2563EB),
+      ),
+      const _AdminManagementItem(
+        key: Key('admin-mgmt-follow-ups'),
+        icon: Icons.event_repeat_rounded,
+        title: 'Follow-up Monitoring',
+        subtitle: 'Track scheduled customer follow-ups',
+        route: RoutePaths.adminFollowUpMonitoring,
+        iconBackground: Color(0xFF5B4BDB),
+      ),
+      const _AdminManagementItem(
+        key: Key('admin-mgmt-calls'),
+        icon: Icons.call_rounded,
+        title: 'Call Activity',
+        subtitle: 'Browse live employee call logs and outcomes',
+        route: RoutePaths.adminCalls,
+        iconBackground: Color(0xFF0284C7),
+      ),
+    ];
 
     return Scaffold(
+      drawer: AdminSideDrawer(
+        onConfirmLogoutAll: () => _confirmLogoutAll(context, ref),
+      ),
       appBar: AppBar(
+        backgroundColor: const Color(0xFF163278),
+        foregroundColor: AppColors.white,
         title: const Text('Admin Dashboard'),
         actions: [
           IconButton(
+            key: const Key('admin-dashboard-notifications-button'),
+            tooltip: 'Notifications',
+            onPressed: () => context.push(RoutePaths.adminNotifications),
+            icon: const Icon(Icons.notifications_none_rounded),
+          ),
+          IconButton(
+            key: const Key('admin-dashboard-refresh-button'),
             tooltip: 'Refresh Profile',
             onPressed: session.isLoading
                 ? null
                 : () => ref.read(authSessionProvider.notifier).refreshProfile(),
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
-            tooltip: 'Logout',
-            onPressed: session.isLoading
-                ? null
-                : () => ref.read(authSessionProvider.notifier).logout(),
-            icon: const Icon(Icons.logout),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          backgroundColor: colorScheme.primaryContainer,
-                          child: Icon(
-                            Icons.admin_panel_settings_outlined,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user?.fullName ?? 'Administrator',
-                                style: theme.textTheme.titleLarge,
-                              ),
-                              Text(
-                                user?.email ?? '',
-                                style: theme.textTheme.bodyMedium,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Chip(label: Text(user?.role.displayName ?? 'Admin')),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Monitor your CRM and manage the team from one place.',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
+        child: RefreshIndicator(
+          onRefresh: () =>
+              ref.read(authSessionProvider.notifier).refreshProfile(),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.xxl,
             ),
-            const SizedBox(height: 20),
-            Text('Management', style: theme.textTheme.titleLarge),
-            const SizedBox(height: 8),
-            _AdminDashboardTile(
-              icon: Icons.analytics_outlined,
-              title: 'Reports & Analytics',
-              subtitle: 'Live totals for employees, leads, calls and reviews',
-              onTap: () => context.push(RoutePaths.adminReports),
-            ),
-            _AdminDashboardTile(
-              icon: Icons.mic_none_rounded,
-              title: 'Call Recordings',
-              subtitle: 'Browse recordings attached to calls',
-              onTap: () => context.push(RoutePaths.adminCallRecordings),
-            ),
-            _AdminDashboardTile(
-              icon: Icons.star_outline_rounded,
-              title: 'Reviews & Feedback',
-              subtitle: 'Review employee ratings and comments',
-              onTap: () => context.push(RoutePaths.adminReviews),
-            ),
-            _AdminDashboardTile(
-              icon: Icons.event_repeat_rounded,
-              title: 'Follow-up Monitoring',
-              subtitle: 'Track scheduled customer follow-ups',
-              onTap: () => context.push(RoutePaths.adminFollowUpMonitoring),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Column(
+            children: [
+              Row(
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.lock_reset_outlined),
-                    title: const Text('Change Password'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push(RoutePaths.changePassword),
+                  Expanded(
+                    child: Text(
+                      'Management',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        color: AppColors.slate900,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.logout),
-                    title: const Text('Logout'),
-                    onTap: session.isLoading
-                        ? null
-                        : () => ref.read(authSessionProvider.notifier).logout(),
-                  ),
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.devices_other_outlined),
-                    title: const Text('Logout All Devices'),
-                    onTap: session.isLoading
-                        ? null
-                        : () => _confirmLogoutAll(context, ref),
-                  ),
+                  if (user != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.xs + 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.adminPrimaryContainer,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.admin_panel_settings_outlined,
+                            size: 14,
+                            color: Color(0xFF163278),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            user.fullName,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: const Color(0xFF163278),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              for (var i = 0; i < managementItems.length; i++) ...[
+                if (i > 0) const SizedBox(height: AppSpacing.md),
+                _AdminManagementCard(
+                  item: managementItems[i],
+                  onTap: () => context.push(managementItems[i].route),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _AdminDashboardTile extends StatelessWidget {
-  const _AdminDashboardTile({
+class _AdminManagementItem {
+  const _AdminManagementItem({
+    required this.key,
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.onTap,
+    required this.route,
+    required this.iconBackground,
+    this.cardBackground = AppColors.white,
+    this.cardBorderColor = AppColors.slate200,
   });
 
+  final Key key;
   final IconData icon;
   final String title;
   final String subtitle;
+  final String route;
+  final Color iconBackground;
+  final Color cardBackground;
+  final Color cardBorderColor;
+}
+
+class _AdminManagementCard extends StatelessWidget {
+  const _AdminManagementCard({required this.item, required this.onTap});
+
+  final _AdminManagementItem item;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: onTap,
+    final theme = Theme.of(context);
+    return Container(
+      key: item.key,
+      decoration: BoxDecoration(
+        color: item.cardBackground,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: item.cardBorderColor),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.md + 2,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: item.iconBackground,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Icon(item.icon, color: AppColors.white, size: 22),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: AppColors.slate900,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.slate600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.slate400,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

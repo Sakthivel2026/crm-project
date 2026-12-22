@@ -622,8 +622,10 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
     final id = lead['id'];
     if (result == null || id is! String) return;
     await _mutate(
-      () =>
-          _dio.post<dynamic>('/leads/$id/assign', data: {'employeeId': result}),
+      () => _dio.patch<dynamic>(
+        '/leads/$id/assign',
+        data: {'employeeId': result},
+      ),
       successMessage: 'Lead assigned.',
     );
   }
@@ -773,7 +775,7 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
       if (callId == null || !mounted) return;
 
       setState(() => _isSaving = true);
-      final fileSize = await file.length();
+      final fileSize = file.lengthSync() ?? await file.length();
       if (fileSize == null || fileSize <= 0) {
         throw const FormatException(
           'The selected audio file is empty or unavailable.',
