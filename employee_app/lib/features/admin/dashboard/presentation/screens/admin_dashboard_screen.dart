@@ -50,9 +50,7 @@ class AdminDashboardScreen extends ConsumerWidget {
         title: 'Lead Assignment',
         subtitle: 'Assign and manage leads across active employees',
         route: RoutePaths.adminLeadAssignment,
-        iconBackground: Color(0xFF0F9D58),
-        cardBackground: Color(0xFFDCF5E7),
-        cardBorderColor: Color(0xFFB7E4CA),
+        iconBackground: AppColors.adminPrimary,
       ),
       const _AdminManagementItem(
         key: Key('admin-mgmt-reports'),
@@ -200,8 +198,6 @@ class _AdminManagementItem {
     required this.subtitle,
     required this.route,
     required this.iconBackground,
-    this.cardBackground = AppColors.white,
-    this.cardBorderColor = AppColors.slate200,
   });
 
   final Key key;
@@ -210,8 +206,6 @@ class _AdminManagementItem {
   final String subtitle;
   final String route;
   final Color iconBackground;
-  final Color cardBackground;
-  final Color cardBorderColor;
 }
 
 class _AdminManagementCard extends StatelessWidget {
@@ -226,9 +220,9 @@ class _AdminManagementCard extends StatelessWidget {
     return Container(
       key: item.key,
       decoration: BoxDecoration(
-        color: item.cardBackground,
+        color: AppColors.white,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: item.cardBorderColor),
+        border: Border.all(color: AppColors.slate200),
         boxShadow: const [
           BoxShadow(
             color: AppColors.shadowColor,

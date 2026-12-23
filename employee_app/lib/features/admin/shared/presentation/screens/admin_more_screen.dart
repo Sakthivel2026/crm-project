@@ -90,9 +90,7 @@ class AdminMoreScreen extends ConsumerWidget {
         subtitle: 'Assign leads to active employees',
         icon: Icons.assignment_ind_rounded,
         route: RoutePaths.adminLeadAssignment,
-        iconBackground: Color(0xFF0F9D58),
-        cardBackground: Color(0xFFDCF5E7),
-        cardBorderColor: Color(0xFFB7E4CA),
+        iconBackground: AppColors.adminPrimary,
       ),
     ];
 
@@ -200,8 +198,6 @@ class _ManagementDestination {
     required this.icon,
     required this.route,
     required this.iconBackground,
-    this.cardBackground = AppColors.white,
-    this.cardBorderColor = AppColors.slate200,
   });
 
   final Key key;
@@ -210,8 +206,6 @@ class _ManagementDestination {
   final IconData icon;
   final String route;
   final Color iconBackground;
-  final Color cardBackground;
-  final Color cardBorderColor;
 }
 
 class _ManagementCard extends StatelessWidget {
@@ -226,9 +220,9 @@ class _ManagementCard extends StatelessWidget {
     return Container(
       key: destination.key,
       decoration: BoxDecoration(
-        color: destination.cardBackground,
+        color: AppColors.white,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: destination.cardBorderColor),
+        border: Border.all(color: AppColors.slate200),
         boxShadow: const [
           BoxShadow(
             color: AppColors.shadowColor,
