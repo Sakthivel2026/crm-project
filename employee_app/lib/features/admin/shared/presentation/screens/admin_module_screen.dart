@@ -3,18 +3,24 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_phone_direct_caller/flutter_phone_direct_caller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../../../../app/router/route_names.dart';
 import '../../../../../core/constants/storage_keys.dart';
 import '../../../../../core/error/app_exception.dart';
 import '../../../../../core/error/dio_exception_mapper.dart';
 import '../../../../../core/network/dio_client.dart';
+import '../../../../../core/services/phone_dialer_service.dart';
 import '../../../../../core/storage/secure_storage_service.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/app_spacing.dart';
 import '../../../../../core/widgets/widgets.dart';
+import '../../../../auth/presentation/providers/auth_session_provider.dart';
+import '../../../dashboard/presentation/widgets/admin_side_drawer.dart';
 
 enum AdminModule {
   employees,
@@ -430,13 +436,13 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => _popDialog(context),
               child: const Text('Cancel'),
             ),
             FilledButton(
               onPressed: () {
                 if (employeeId == null) return;
-                Navigator.pop(context, {
+                _popDialog(context, {
                   'employeeId': employeeId,
                   'rating': rating,
                   if (comment.text.trim().isNotEmpty)
@@ -449,12 +455,31 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
         ),
       ),
     );
-    comment.dispose();
+    // Same deferred disposal as _showFields: the route is still animating out
+    // and the comment field still listens to this controller.
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        comment.dispose();
+      }),
+    );
     if (values == null) return;
     await _mutate(
       () => _dio.post<dynamic>('/reviews', data: values),
       successMessage: 'Review added.',
     );
+  }
+
+  /// Pops a dialog on the next frame after releasing focus.
+  ///
+  /// Popping synchronously while a field is focused or freshly validated can
+  /// trip Flutter's InheritedElement '_dependents.isEmpty' teardown assertion.
+  void _popDialog(BuildContext dialogContext, [Object? result]) {
+    FocusScope.of(dialogContext).unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (dialogContext.mounted) {
+        Navigator.of(dialogContext).pop(result);
+      }
+    });
   }
 
   Future<Map<String, dynamic>?> _showFields({
@@ -514,13 +539,7 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              // Release the dialog's focused field before its route is removed.
-              // This prevents Flutter's InheritedElement teardown assertion on
-              // Android when the keyboard is active.
-              FocusScope.of(context).unfocus();
-              Navigator.pop(context);
-            },
+            onPressed: () => _popDialog(context),
             child: const Text('Cancel'),
           ),
           FilledButton(
@@ -531,17 +550,25 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
                   if (controllers[field.key]!.text.trim().isNotEmpty)
                     field.key: controllers[field.key]!.text.trim(),
               };
-              FocusScope.of(context).unfocus();
-              Navigator.pop(context, result);
+              _popDialog(context, result);
             },
             child: const Text('Save'),
           ),
         ],
       ),
     );
-    for (final controller in controllers.values) {
-      controller.dispose();
-    }
+    // The dialog route stays mounted while its exit transition plays and its
+    // fields keep listening to these controllers. Disposing them immediately
+    // throws 'used after being disposed' during teardown, which cascades into
+    // Flutter's InheritedElement '_dependents.isEmpty' assertion.
+    final controllersToDispose = controllers.values.toList(growable: false);
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 300), () {
+        for (final controller in controllersToDispose) {
+          controller.dispose();
+        }
+      }),
+    );
     return values;
   }
 
@@ -609,11 +636,11 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => _popDialog(context),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, employeeId),
+            onPressed: () => _popDialog(context, employeeId),
             child: const Text('Assign'),
           ),
         ],
@@ -628,6 +655,87 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
       ),
       successMessage: 'Lead assigned.',
     );
+  }
+
+  static const List<({String value, String label})> _leadStatusOptions = [
+    (value: 'PENDING', label: 'Pending'),
+    (value: 'INTERESTED', label: 'Interested'),
+    (value: 'NOT_INTERESTED', label: 'Not Interested'),
+  ];
+
+  String _formatLeadStatusHint(Object? rawStatus) {
+    final raw = _text(rawStatus, fallback: 'Pending');
+    return switch (raw) {
+      'PENDING' => 'Pending',
+      'INTERESTED' => 'Interested',
+      'NOT_INTERESTED' => 'Not Interested',
+      'CALLED' => 'Called',
+      'FOLLOW_UP' => 'Follow-up',
+      'COMPLETED' => 'Completed',
+      'OVERDUE' => 'Overdue',
+      _ => raw,
+    };
+  }
+
+  Future<void> _updateLeadStatus(
+    Map<String, dynamic> lead,
+    String nextStatus,
+  ) async {
+    final id = lead['id'];
+    if (_isSaving || id is! String || lead['status'] == nextStatus) return;
+
+    // Optimistic update: reflect the new status immediately instead of
+    // reloading the whole list; revert only if the request fails.
+    final previousStatus = lead['status'];
+    setState(() {
+      _isSaving = true;
+      lead['status'] = nextStatus;
+    });
+    try {
+      await _dio.patch<dynamic>('/leads/$id', data: {'status': nextStatus});
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Lead status updated.')));
+      }
+    } on DioException catch (error) {
+      if (mounted) {
+        setState(() => lead['status'] = previousStatus);
+        _showError(DioExceptionMapper.fromDioException(error).message);
+      }
+    } on AppException catch (error) {
+      if (mounted) {
+        setState(() => lead['status'] = previousStatus);
+        _showError(error.message);
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  Future<void> _callLead(Map<String, dynamic> lead) async {
+    final rawNumber = lead['phone']?.toString();
+    final normalized =
+        UrlLauncherPhoneDialerService.normalizeDialableNumber(rawNumber);
+
+    var calledDirectly = false;
+    if (normalized != null) {
+      try {
+        calledDirectly =
+            await FlutterPhoneDirectCaller.callNumber(normalized) ?? false;
+      } catch (_) {
+        calledDirectly = false;
+      }
+    }
+    if (calledDirectly || !mounted) return;
+
+    // Direct calling needs CALL_PHONE permission and telephony support; fall
+    // back to the dialer when it is unavailable or was denied.
+    final result = await ref
+        .read(phoneDialerServiceProvider)
+        .launchDialer(rawNumber);
+    if (!mounted || result.isSuccess) return;
+
+    _showError(result.message ?? 'Unable to open phone dialer.');
   }
 
   Future<void> _advanceFollowUp(Map<String, dynamic> followUp) async {
@@ -756,17 +864,11 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                FocusScope.of(context).unfocus();
-                Navigator.pop(context);
-              },
+              onPressed: () => _popDialog(context),
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () {
-                FocusScope.of(context).unfocus();
-                Navigator.pop(context, selectedCallId);
-              },
+              onPressed: () => _popDialog(context, selectedCallId),
               child: const Text('Upload'),
             ),
           ],
@@ -847,28 +949,16 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
   }
 
   Widget _buildItem(Map<String, dynamic> item) {
+    if (widget.module == AdminModule.leads) {
+      return _buildLeadCard(item);
+    }
+    if (widget.module == AdminModule.employees) {
+      return _buildEmployeeCard(item);
+    }
+
     final details = _detailsFor(item);
     Widget? trailing;
-    if (widget.module == AdminModule.employees) {
-      trailing = IconButton(
-        tooltip: item['isActive'] == true
-            ? 'Deactivate employee'
-            : 'Activate employee',
-        onPressed: _isSaving ? null : () => _toggleEmployee(item),
-        icon: Icon(
-          item['isActive'] == true
-              ? Icons.pause_circle_outline
-              : Icons.check_circle_outline,
-          color: AppColors.adminPrimary,
-        ),
-      );
-    } else if (widget.module == AdminModule.leads) {
-      trailing = IconButton(
-        tooltip: 'Assign lead',
-        onPressed: _isSaving ? null : () => _assignLead(item),
-        icon: const Icon(Icons.assignment_ind_outlined),
-      );
-    } else if (widget.module == AdminModule.followUps) {
+    if (widget.module == AdminModule.followUps) {
       trailing = IconButton(
         tooltip: 'Update follow-up status',
         onPressed: _isSaving ? null : () => _advanceFollowUp(item),
@@ -936,6 +1026,350 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
     );
   }
 
+  Future<void> _confirmLogoutAll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Logout All Devices'),
+        content: const Text(
+          'This will revoke all active admin sessions across devices. Continue?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Logout All'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await ref.read(authSessionProvider.notifier).logoutAll();
+    }
+  }
+
+  Widget _buildEmployeeCard(Map<String, dynamic> item) {
+    final theme = Theme.of(context);
+    final employeeId = _text(item['id'], fallback: '');
+    final isActive = item['isActive'] == true;
+    final phone = item['phone'];
+
+    return Container(
+      key: employeeId.isNotEmpty
+          ? Key('manage-employee-card-$employeeId')
+          : null,
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFDCE3EF)),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.md + 2,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: const Color(0xFF3E5B99),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.badge_outlined,
+                color: AppColors.white,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md + 2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _text(item['fullName']),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppColors.slate900,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _text(item['email']),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.slate600,
+                    ),
+                  ),
+                  if (phone is String && phone.trim().isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      phone,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.slate600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xs + 2),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isActive
+                          ? const Color(0xFF109E57)
+                          : const Color(0xFF7D7E7F),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: Text(
+                      isActive ? 'Active' : 'Inactive',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: AppColors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              key: employeeId.isNotEmpty
+                  ? Key('manage-employee-toggle-$employeeId')
+                  : null,
+              tooltip: isActive ? 'Deactivate employee' : 'Activate employee',
+              onPressed: _isSaving ? null : () => _toggleEmployee(item),
+              icon: Icon(
+                isActive
+                    ? Icons.pause_circle_outline
+                    : Icons.check_circle_outline,
+                size: 28,
+                color: const Color(0xFF475C85),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeadCard(Map<String, dynamic> item) {
+    final theme = Theme.of(context);
+    final leadId = _text(item['id'], fallback: '');
+    final rawStatus = item['status'] is String
+        ? item['status'] as String
+        : null;
+    final selectedStatus = _leadStatusOptions.any((o) => o.value == rawStatus)
+        ? rawStatus
+        : null;
+    final assignedToName = _nestedText(item['assignedTo'], 'fullName');
+    final isAssigned = assignedToName != '—';
+    final callButtonColor = isAssigned
+        ? const Color(0xFF1D4ED8)
+        : const Color(0xFF0A445E);
+
+    return Container(
+      key: leadId.isNotEmpty ? Key('manage-lead-card-$leadId') : null,
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFDCE3EF)),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.shadowColor,
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.md + 2,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 50,
+              height: 50,
+              decoration: const BoxDecoration(
+                color: Color(0xFFC5D2E4),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.person_rounded,
+                size: 30,
+                color: Color(0xFF23396D),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _text(item['fullName']),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppColors.slate900,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _text(item['phone']),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: AppColors.slate900,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _text(item['companyName']),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.slate600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs + 2),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      Text(
+                        'Status:',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.slate900,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm + 2,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEAF0F9),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFFD0DCEB)),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            key: leadId.isNotEmpty
+                                ? Key('manage-lead-status-$leadId')
+                                : null,
+                            value: selectedStatus,
+                            isDense: true,
+                            hint: Text(
+                              _formatLeadStatusHint(rawStatus),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: AppColors.slate900,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.arrow_drop_down_rounded,
+                              size: 20,
+                              color: AppColors.slate900,
+                            ),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: AppColors.slate900,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            dropdownColor: AppColors.white,
+                            onChanged: _isSaving
+                                ? null
+                                : (nextValue) {
+                                    if (nextValue != null) {
+                                      unawaited(
+                                        _updateLeadStatus(item, nextValue),
+                                      );
+                                    }
+                                  },
+                            items: _leadStatusOptions
+                                .map(
+                                  (option) => DropdownMenuItem<String>(
+                                    value: option.value,
+                                    child: Text(option.label),
+                                  ),
+                                )
+                                .toList(growable: false),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs + 2),
+                  Text(
+                    'Assigned to: $assignedToName',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.slate900,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                IconButton(
+                  key: leadId.isNotEmpty
+                      ? Key('manage-lead-assign-$leadId')
+                      : null,
+                  tooltip: 'Assign lead',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _isSaving ? null : () => _assignLead(item),
+                  icon: const Icon(
+                    Icons.assignment_ind_outlined,
+                    color: Color(0xFF475569),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Material(
+                  color: callButtonColor,
+                  shape: const CircleBorder(),
+                  elevation: 2,
+                  child: InkWell(
+                    key: leadId.isNotEmpty
+                        ? Key('manage-lead-call-$leadId')
+                        : null,
+                    customBorder: const CircleBorder(),
+                    onTap: () => _callLead(item),
+                    child: const Padding(
+                      padding: EdgeInsets.all(10),
+                      child: Icon(
+                        Icons.call_rounded,
+                        color: AppColors.white,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   IconData get _moduleIcon {
     switch (widget.module) {
       case AdminModule.employees:
@@ -957,8 +1391,18 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isLeads = widget.module == AdminModule.leads;
+    final isEmployees = widget.module == AdminModule.employees;
+    final useRoyalHeader = isLeads || isEmployees;
+
     return Scaffold(
+      drawer: isEmployees
+          ? AdminSideDrawer(onConfirmLogoutAll: _confirmLogoutAll)
+          : null,
+      backgroundColor: useRoyalHeader ? const Color(0xFFF3F6FB) : null,
       appBar: AppBar(
+        backgroundColor: useRoyalHeader ? const Color(0xFF163278) : null,
+        foregroundColor: useRoyalHeader ? AppColors.white : null,
         title: Text(widget.title),
         actions: [
           if (widget.module == AdminModule.recordings)
@@ -967,21 +1411,55 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
               onPressed: _isSaving ? null : _uploadRecording,
               icon: const Icon(Icons.upload_file_rounded),
             ),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _isLoading ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          if (isEmployees) ...[
+            IconButton(
+              key: const Key('manage-employees-notifications-button'),
+              tooltip: 'Notifications',
+              onPressed: () => context.push(RoutePaths.adminNotifications),
+              icon: const Icon(Icons.notifications_none_rounded),
+            ),
+            IconButton(
+              key: const Key('manage-employees-refresh-button'),
+              tooltip: 'Refresh',
+              onPressed: _isLoading ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ] else ...[
+            IconButton(
+              key: isLeads ? const Key('manage-leads-refresh-button') : null,
+              tooltip: 'Refresh',
+              onPressed: _isLoading ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            if (isLeads)
+              IconButton(
+                key: const Key('manage-leads-notifications-button'),
+                tooltip: 'Notifications',
+                onPressed: () => context.push(RoutePaths.adminNotifications),
+                icon: const Icon(Icons.notifications_none_rounded),
+              ),
+          ],
         ],
       ),
       floatingActionButton: _canCreate
           ? FloatingActionButton.extended(
+              backgroundColor: isLeads
+                  ? const Color(0xFF0B4F4A)
+                  : isEmployees
+                  ? const Color(0xFF163278)
+                  : null,
+              foregroundColor: useRoyalHeader ? AppColors.white : null,
+              shape: useRoyalHeader
+                  ? RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    )
+                  : null,
               onPressed: _isSaving ? null : _create,
               icon: const Icon(Icons.add_rounded),
               label: Text(
-                widget.module == AdminModule.employees
+                isEmployees
                     ? 'Add Employee'
-                    : widget.module == AdminModule.leads
+                    : isLeads
                     ? 'Add Lead'
                     : 'Add Review',
               ),

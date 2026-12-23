@@ -1,7 +1,5 @@
 typedef CancellationListener = void Function(String? reason);
 
-/// Lightweight, transport-agnostic cancellation signal used across domain and
-/// presentation layers to abort superseded HTTP requests cleanly.
 class CancellationToken {
   bool _isCancelled = false;
   String? _reason;
