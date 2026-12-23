@@ -394,9 +394,10 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Add Employee Review'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               DropdownButtonFormField<String>(
                 decoration: const InputDecoration(labelText: 'Employee'),
                 items: _employees
@@ -432,7 +433,8 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
                 maxLength: 2000,
                 decoration: const InputDecoration(labelText: 'Feedback'),
               ),
-            ],
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -955,6 +957,9 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
     if (widget.module == AdminModule.employees) {
       return _buildEmployeeCard(item);
     }
+    if (widget.module == AdminModule.reviews) {
+      return _buildReviewCard(item);
+    }
 
     final details = _detailsFor(item);
     Widget? trailing;
@@ -1158,6 +1163,75 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
                     : Icons.check_circle_outline,
                 size: 28,
                 color: const Color(0xFF475C85),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReviewCard(Map<String, dynamic> item) {
+    final theme = Theme.of(context);
+    final rating = item['rating'] is int ? item['rating'] as int : 0;
+    final clampedRating = rating.clamp(0, 5);
+    final comment = _text(item['comment'], fallback: '');
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CircleAvatar(
+              backgroundColor: const Color(0xFFFEF3C7),
+              foregroundColor: const Color(0xFFD97706),
+              child: const Icon(Icons.star_rounded),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _nestedText(item['employee'], 'fullName'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: AppColors.slate900,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      for (var i = 0; i < 5; i++)
+                        Icon(
+                          i < clampedRating
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          size: 20,
+                          color: i < clampedRating
+                              ? const Color(0xFFF59E0B)
+                              : AppColors.slate400,
+                        ),
+                    ],
+                  ),
+                  if (comment.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      comment,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: AppColors.slate600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Date: ${_date(item['createdAt'])}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.slate400,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
