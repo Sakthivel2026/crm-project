@@ -1250,10 +1250,7 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
         ? rawStatus
         : null;
     final assignedToName = _nestedText(item['assignedTo'], 'fullName');
-    final isAssigned = assignedToName != '—';
-    final callButtonColor = isAssigned
-        ? const Color(0xFF1D4ED8)
-        : const Color(0xFF0A445E);
+    const callButtonColor = Color(0xFF1D4ED8);
 
     return Container(
       key: leadId.isNotEmpty ? Key('manage-lead-card-$leadId') : null,
