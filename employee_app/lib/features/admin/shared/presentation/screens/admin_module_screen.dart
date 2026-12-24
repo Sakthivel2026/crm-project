@@ -1514,9 +1514,7 @@ class _AdminModuleScreenState extends ConsumerState<AdminModuleScreen> {
       ),
       floatingActionButton: _canCreate
           ? FloatingActionButton.extended(
-              backgroundColor: isLeads
-                  ? const Color(0xFF0B4F4A)
-                  : isEmployees
+              backgroundColor: isLeads || isEmployees
                   ? const Color(0xFF163278)
                   : null,
               foregroundColor: useRoyalHeader ? AppColors.white : null,

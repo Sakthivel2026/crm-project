@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/api_endpoints.dart';
+import '../../../../core/domain/entities/user_role.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/error/dio_exception_mapper.dart';
 import '../../../../core/network/dio_client.dart';
@@ -17,6 +18,7 @@ abstract interface class AuthRemoteDataSource {
     required String email,
     required String password,
     String? deviceName,
+    UserRole? role,
   });
 
   Future<AuthSessionResultModel> refresh({required String refreshToken});
@@ -50,6 +52,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     required String email,
     required String password,
     String? deviceName,
+    UserRole? role,
   }) async {
     return _execute(() async {
       final response = await _dio.post<dynamic>(
@@ -59,6 +62,7 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
           'password': password,
           if (deviceName != null && deviceName.trim().isNotEmpty)
             'deviceName': deviceName.trim(),
+          if (role != null) 'role': role.apiValue,
         },
       );
       final data = _extractDataMap(response.data);

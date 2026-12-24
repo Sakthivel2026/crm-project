@@ -8,6 +8,7 @@ abstract interface class AuthRepository {
     required String email,
     required String password,
     String? deviceName,
+    UserRole? role,
   });
 
   Future<AuthSessionResult> refreshTokens({required String refreshToken});

@@ -28,11 +28,13 @@ class AuthRepositoryImpl implements AuthRepository {
     required String email,
     required String password,
     String? deviceName,
+    UserRole? role,
   }) async {
     final model = await _remoteDataSource.login(
       email: email,
       password: password,
       deviceName: deviceName,
+      role: role,
     );
     await _persistSession(model);
     return model.toEntity();

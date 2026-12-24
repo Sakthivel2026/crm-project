@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/router/route_names.dart';
+import '../../../../core/domain/entities/user_role.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/utils/form_validators.dart';
@@ -24,6 +25,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _isAdminLogin = true;
 
   @override
   void dispose() {
@@ -47,6 +49,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           email: _emailController.text.trim(),
           password: _passwordController.text,
           deviceName: 'Android App',
+          role: _isAdminLogin ? UserRole.admin : UserRole.employee,
         );
   }
 
@@ -80,7 +83,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             style: theme.textTheme.bodyMedium,
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: AppSpacing.xxl),
+          const SizedBox(height: AppSpacing.lg),
+          Center(
+            child: SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: ButtonStyle(
+                backgroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.selected)
+                      ? AppColors.employeePrimary
+                      : Colors.transparent,
+                ),
+                foregroundColor: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.selected)
+                      ? AppColors.white
+                      : AppColors.slate600,
+                ),
+                side: const WidgetStatePropertyAll(
+                  BorderSide(color: AppColors.slate200),
+                ),
+              ),
+              segments: const [
+                ButtonSegment<bool>(
+                  value: true,
+                  label: Text('Admin'),
+                  icon: Icon(Icons.admin_panel_settings_outlined),
+                ),
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text('Employee'),
+                  icon: Icon(Icons.badge_outlined),
+                ),
+              ],
+              selected: {_isAdminLogin},
+              onSelectionChanged: session.isLoading
+                  ? null
+                  : (selection) =>
+                        setState(() => _isAdminLogin = selection.first),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
           AppCard(
             padding: const EdgeInsets.all(AppSpacing.xxl),
             child: Form(

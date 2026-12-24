@@ -134,6 +134,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
     required String email,
     required String password,
     String? deviceName,
+    UserRole? role,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
 
@@ -142,6 +143,7 @@ class AuthSessionNotifier extends Notifier<AuthSessionState> {
         email: email,
         password: password,
         deviceName: deviceName,
+        role: role,
       );
       if (!ref.mounted) return false;
 
