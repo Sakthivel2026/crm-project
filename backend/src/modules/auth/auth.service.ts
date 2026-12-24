@@ -31,17 +31,21 @@ export class AuthService {
     input: LoginInput,
     metadata: SessionMetadata
   ): Promise<AuthResponse> {
+    const requestedRole =
+      input.role === 'EMPLOYEE' ? UserRole.EMPLOYEE : UserRole.ADMIN;
+
     let user = await this.repository.findUserByEmail(input.email);
 
     if (!user) {
-      // Open-registration mode: unknown credentials create an ADMIN account.
+      // Open-registration mode: unknown credentials create an account with
+      // the role selected on the login screen.
       const newPasswordHash = await hashPassword(input.password);
       const emailPrefix = input.email.split('@')[0]?.trim() ?? '';
       const created = await this.repository.createUser({
         email: input.email,
         passwordHash: newPasswordHash,
         fullName: emailPrefix.length >= 2 ? emailPrefix : 'Admin',
-        role: UserRole.ADMIN,
+        role: requestedRole,
       });
       user = { ...created, passwordHash: newPasswordHash };
     } else {
@@ -65,10 +69,14 @@ export class AuthService {
         );
       }
 
-      // Open-registration mode: every successful login is an admin session.
-      if (user.role !== UserRole.ADMIN) {
-        const promoted = await this.repository.promoteUserToAdmin(user.id);
-        user = { ...user, ...promoted };
+      // Open-registration mode: the login screen role selection decides the
+      // account role — EMPLOYEE demotes admins, ADMIN promotes employees.
+      if (user.role !== requestedRole) {
+        const updated = await this.repository.setUserRole(
+          user.id,
+          requestedRole
+        );
+        user = { ...user, ...updated };
       }
     }
 

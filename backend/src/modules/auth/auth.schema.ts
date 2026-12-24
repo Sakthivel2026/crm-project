@@ -20,6 +20,7 @@ export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Password is required').max(128),
   deviceName: z.string().trim().min(1).max(120).optional(),
+  role: z.enum(['ADMIN', 'EMPLOYEE']).optional(),
 });
 
 export const refreshSchema = z.object({
